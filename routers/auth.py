@@ -1,10 +1,13 @@
 """Rutas para iniciar sesion, registrar usuarios y consultar el usuario actual."""
 
+import sqlite3
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 
 import seguridad
+from database import obtener_conexion
 
 
 router = APIRouter(prefix="/auth", tags=["Autenticacion"])
@@ -37,22 +40,25 @@ def login(datos: OAuth2PasswordRequestForm = Depends()):
     summary="Registrar usuario cliente",
 )
 def registrar_usuario(datos: RegistroEntrada):
-    if seguridad.buscar_usuario(datos.username) is not None:
-        raise HTTPException(status_code=409, detail="El usuario ya existe")
+    conexion = obtener_conexion()
+    try:
+        cursor = conexion.execute(
+            "INSERT INTO usuarios (username, nombre, password, rol) VALUES (?, ?, ?, ?)",
+            (datos.username, datos.nombre, seguridad.hashear_password(datos.password), "cliente"),
+        )
+        conexion.commit()
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=400, detail="El usuario ya existe")
+    finally:
+        conexion.close()
 
-    nuevo_usuario = {
-        "username": datos.username,
-        "nombre": datos.nombre,
-        "password": seguridad.hashear_password(datos.password),
-        "rol": "cliente",
-    }
-    seguridad.usuarios.append(nuevo_usuario)
     return {
         "mensaje": "Usuario registrado",
         "usuario": {
-            "username": nuevo_usuario["username"],
-            "nombre": nuevo_usuario["nombre"],
-            "rol": nuevo_usuario["rol"],
+            "id": cursor.lastrowid,
+            "username": datos.username,
+            "nombre": datos.nombre,
+            "rol": "cliente",
         },
     }
 

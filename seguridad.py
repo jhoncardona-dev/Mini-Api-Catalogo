@@ -8,6 +8,8 @@ import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
+from database import obtener_conexion
+
 
 # En produccion esta clave se debe configurar como variable de entorno.
 SECRET_KEY = os.getenv(
@@ -28,28 +30,17 @@ def verificar_password(plano: str, hasheado: str) -> bool:
     return bcrypt.checkpw(plano.encode("utf-8"), hasheado.encode("utf-8"))
 
 
-usuarios = [
-    {
-        "username": "admin",
-        "nombre": "Administrador",
-        "password": hashear_password("admin123"),
-        "rol": "admin",
-    },
-    {
-        "username": "ana",
-        "nombre": "Ana Cliente",
-        "password": hashear_password("ana123"),
-        "rol": "cliente",
-    },
-]
-
-
 def buscar_usuario(username: str) -> dict | None:
-    """Busca un usuario por su nombre de usuario."""
-    for usuario in usuarios:
-        if usuario["username"] == username:
-            return usuario
-    return None
+    """Busca un usuario en SQLite por su nombre de usuario o correo."""
+    conexion = obtener_conexion()
+    try:
+        fila = conexion.execute(
+            "SELECT id, username, nombre, password, rol FROM usuarios WHERE username = ?",
+            (username,),
+        ).fetchone()
+        return dict(fila) if fila else None
+    finally:
+        conexion.close()
 
 
 def crear_token(username: str) -> str:
